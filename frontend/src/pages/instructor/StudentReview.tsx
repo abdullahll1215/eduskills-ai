@@ -58,7 +58,7 @@ export default function StudentReview() {
   if (!data) return null;
 
   const done = !!data.instructor_evaluation;
-  const ready = data.status.self_done && data.status.peer_count >= data.status.min_peers;
+  const ready = data.status.peer_count >= data.status.min_peers;
   const liveExternal = (cid: string) => {
     const s = data.skills.find((x) => x.competency_id === cid);
     return s?.peer_avg != null ? 0.6 * ratings[cid] + 0.4 * s.peer_avg : null;
@@ -136,7 +136,7 @@ export default function StudentReview() {
           {!ready && (
             <div className="mt-4">
               <Alert kind="warning" title={t("Preconditions not met")}>
-                {data.status.self_done ? t("Self-assessment: done") : t("Self-assessment: missing")} · {t("Peer evaluations: {count}/{min} required.", { count: data.status.peer_count, min: data.status.min_peers })}
+                {t("Peer evaluations: {count}/{min} required.", { count: data.status.peer_count, min: data.status.min_peers })}
               </Alert>
             </div>
           )}

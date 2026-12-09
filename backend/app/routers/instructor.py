@@ -99,7 +99,7 @@ def _cohort_rows(db: Session, project: Project, m: Milestone) -> list[dict]:
             max_gap = worst.gap if worst and level else None
         if snap.complete:
             status = STATUS_LABEL.get(level or "", "Processing")
-        elif snap.has_self and snap.peer_complete:
+        elif snap.peer_complete and not snap.has_instructor:
             status = "Awaiting instructor"
         else:
             status = "Incomplete"
@@ -121,7 +121,7 @@ def _cohort_rows(db: Session, project: Project, m: Milestone) -> list[dict]:
                 "max_skill_gap": max_gap,
                 "level": level,
                 "status": status,
-                "ready_for_instructor": snap.has_self and snap.peer_complete and not snap.has_instructor,
+                "ready_for_instructor": snap.peer_complete and not snap.has_instructor,
                 "report_id": report.id if report else None,
             }
         )
@@ -254,8 +254,6 @@ def submit_instructor_evaluation(
         raise HTTPException(404, "Student is not enrolled in this project")
     cfg = scoring(db)
     snap = analytics.snapshot(db, body.target_id, m.id, cfg)
-    if not snap.has_self:
-        raise HTTPException(409, "Precondition failed: the student has not submitted the self-assessment (UC-01)")
     if not snap.peer_complete:
         raise HTTPException(409, f"Precondition failed: at least {cfg.min_peer_evaluations} peer evaluations are required (UC-02)")
     existing = db.scalar(

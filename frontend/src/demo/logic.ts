@@ -11,7 +11,7 @@ export const DEFAULTS: Record<string, string> = {
   critical_threshold: "2.0",
   instructor_peer_warning: "2.0",
   min_peer_evaluations: "3",
-  require_self_before_peer: "true",
+  require_self_before_peer: "false",
   ai_enabled: "true",
   ai_base_url: "https://generativelanguage.googleapis.com/v1beta",
   ai_model: "gemini-2.5-flash",
