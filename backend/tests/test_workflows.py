@@ -511,3 +511,22 @@ def test_instructor_can_evaluate_a_student_who_has_not_self_assessed(client, ins
     assert r.status_code == 201
     detail = client.get(f"/api/instructor/students/{target_id}", headers=instructor, params={"project_id": pid, "milestone_id": m["id"]}).json()
     assert detail["report"] is not None  # the report is generated once the student self-assesses
+
+
+def test_csv_exports_open_correctly_in_excel(client, instructor, khalid):
+    """UTF-8 BOM so Arabic is not garbled, and a sep= line so each value gets its own column in every regional setting."""
+    import csv
+    import io
+
+    pid = client.get("/api/instructor/projects", headers=instructor).json()[0]["id"]
+    r = client.get("/api/instructor/export.csv", headers=instructor, params={"project_id": pid})
+    assert r.status_code == 200 and r.content[:3] == b"\xef\xbb\xbf"
+    text = r.content.decode("utf-8-sig")
+    assert text.startswith("sep=,\r\n")
+    rows = list(csv.reader(io.StringIO(text.split("\r\n", 1)[1])))
+    assert rows[0][:3] == ["الطالب", "الرقم الجامعي", "الفريق"] and len(set(len(x) for x in rows)) == 1  # one column per header
+    assert {row[3] for row in rows[1:]} <= {"نعم", "لا"}
+    assert {row[-1] for row in rows[1:]} <= {"متوافق", "فجوة متوسطة", "فجوة حرجة", "بانتظار المعلم", "قيد المعالجة", "غير مكتمل"}
+
+    passport = client.get("/api/student/passport.csv", headers=khalid)
+    assert passport.content[:3] == b"\xef\xbb\xbf" and passport.content.decode("utf-8-sig").startswith("sep=,\r\n")

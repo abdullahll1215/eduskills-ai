@@ -35,6 +35,7 @@ from ..services.common import (
     students_of_project,
     validate_ratings,
 )
+from ..services.csv_export import excel_csv
 from ..services.settings_store import scoring
 from .student import _report_out, run_job, trigger_report
 from ..services.report_state import is_current, lock_student_milestone
@@ -42,6 +43,16 @@ from ..services.report_state import is_current, lock_student_milestone
 router = APIRouter(prefix="/api/instructor", tags=["instructor"])
 
 STATUS_LABEL = {"ALIGNED": "Aligned", "MODERATE_GAP": "Moderate", "CRITICAL_GAP": "Critical"}
+
+# The cohort export is read by Arabic speaking staff, so its columns and values use the same words as the screen.
+EXPORT_HEADERS = ["الطالب", "الرقم الجامعي", "الفريق", "التقييم الذاتي", "عدد تقييمات الزملاء", "تقييم المعلم",
+                  "متوسط الذاتي", "متوسط الزملاء", "درجة المعلم", "الدرجة الخارجية النهائية", "الفجوة", "الحالة"]
+EXPORT_STATUS = {"Aligned": "متوافق", "Moderate": "فجوة متوسطة", "Critical": "فجوة حرجة", "Awaiting instructor": "بانتظار المعلم",
+                 "Processing": "قيد المعالجة", "Incomplete": "غير مكتمل"}
+
+
+def _yes_no(value: bool) -> str:
+    return "نعم" if value else "لا"
 
 
 def _project(db: Session, user: User, project_id: str) -> Project:
@@ -445,10 +456,10 @@ def export_csv(project_id: str, milestone_id: str | None = None, user: User = De
     m = _milestone(db, project, milestone_id)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["student", "student_number", "team", "self_done", "peer_count", "instructor_done", "self_avg", "peer_avg", "instructor_avg", "external", "gap", "status"])
+    w.writerow(EXPORT_HEADERS)
     for r in _cohort_rows(db, project, m):
-        w.writerow([r["full_name"], r["student_number"], r["team"], r["self_done"], r["peer_count"], r["instructor_done"],
-                    r["self_avg"], r["peer_avg"], r["instructor_avg"], r["external"], r["gap"], r["status"]])
+        w.writerow([r["full_name"], r["student_number"], r["team"], _yes_no(r["self_done"]), r["peer_count"], _yes_no(r["instructor_done"]),
+                    r["self_avg"], r["peer_avg"], r["instructor_avg"], r["external"], r["gap"], EXPORT_STATUS.get(r["status"], r["status"])])
     audit.log(db, user, "cohort.exported", "project", project.id, f"M{m.number}")
     db.commit()
-    return Response(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="cohort-M{m.number}.csv"'})
+    return Response(excel_csv(buf.getvalue()), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="cohort-M{m.number}.csv"'})

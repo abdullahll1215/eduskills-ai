@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import AIReport, Milestone, User
+from .csv_export import excel_csv
 from .report_state import is_current
 
 LEVEL_LABEL = {"ALIGNED": "Aligned", "MODERATE_GAP": "Moderate gap", "CRITICAL_GAP": "Critical blind spot"}
@@ -29,7 +30,7 @@ def to_csv(db: Session, student: User, project_id: str | None = None) -> str:
                 student.full_name, f"M{rep.milestone.number} {rep.milestone.name}", m.competency.skill_name,
                 m.self_score, m.peer_avg, m.instructor_score, m.external_avg, m.gap_score, m.level,
             ])
-    return buf.getvalue()
+    return excel_csv(buf.getvalue())
 
 
 def to_pdf(db: Session, student: User, project_id: str | None = None) -> bytes:
