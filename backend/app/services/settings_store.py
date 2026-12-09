@@ -19,8 +19,9 @@ DEFAULTS: dict[str, str] = {
     "instructor_peer_warning": "2.0",
     # UC-02: minimum peer evaluations required for validity
     "min_peer_evaluations": "3",
-    # UC-02 precondition: reviewee must have completed self-assessment before being peer reviewed
-    "require_self_before_peer": "true",
+    # UC-02 precondition (optional): reviewee must have completed self-assessment before being peer reviewed.
+    # Off by default so teammates can always be reviewed; admins can switch it on in Settings.
+    "require_self_before_peer": "false",
     "ai_enabled": "true",
     "ai_base_url": "",
     "ai_model": "",

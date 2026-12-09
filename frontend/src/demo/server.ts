@@ -648,12 +648,12 @@ function cohortRows(db: DemoDB, p: any, m: any) {
       gap = level ? round(Math.abs((s.oExt ?? 0) - (s.oSelf ?? 0))) : null;
       maxGap = level ? s.worst!.gap : null;
     }
-    const status = s.complete ? LABEL[level ?? ""] ?? "Processing" : s.hasSelf && s.peerComplete ? "Awaiting instructor" : "Incomplete";
+    const status = s.complete ? LABEL[level ?? ""] ?? "Processing" : s.peerComplete && !s.hasInst ? "Awaiting instructor" : "Incomplete";
     return {
       student_id: u.id, full_name: u.full_name, student_number: u.student_number, team: teamName(db, e.team_id), team_id: e.team_id,
       self_done: s.hasSelf, peer_count: s.peerCount, instructor_done: s.hasInst, self_avg: s.hasInst ? s.oSelf : null, peer_avg: s.oPeer,
       instructor_avg: s.oInst, external: s.hasInst ? s.oExt : null, gap, max_skill_gap: maxGap, level, status,
-      ready_for_instructor: s.hasSelf && s.peerComplete && !s.hasInst, report_id: rep?.id ?? null,
+      ready_for_instructor: s.peerComplete && !s.hasInst, report_id: rep?.id ?? null,
     };
   });
 }
@@ -709,7 +709,6 @@ route("POST", "/api/instructor/evaluations", async ({ db, user, body }) => {
   if (!studentsOf(db, p.id).some((x) => x.u.id === body.target_id)) fail(404, "Student is not enrolled in this project");
   const c = scoring(db);
   const s = snapshot(db, body.target_id, m.id, c);
-  if (!s.hasSelf) fail(409, "Precondition failed: the student has not submitted the self-assessment (UC-01)");
   if (!s.peerComplete) fail(409, `Precondition failed: at least ${c.minPeers} peer evaluations are required (UC-02)`);
   const ex = db.evaluations.find((e) => e.milestone_id === m.id && e.target_id === body.target_id && e.eval_type === "instructor");
   if (ex?.is_locked) fail(409, "The evaluation for this student is locked. An administrator can unlock it.");

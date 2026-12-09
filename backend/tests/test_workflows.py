@@ -418,3 +418,96 @@ def test_generated_codes_are_course_numbers(client, instructor):
     for course in seeded:
         for t in course.get("teams", []):
             assert t["invite_code"].startswith(f"{course['join_code']}-") or not course["join_code"].isdigit()
+
+
+def _team_beta_joiner(client):
+    """Returns join(email): registers a new student and puts them in Omar's team (Team Beta)."""
+    staff = login(client, "ahmed@kfu.edu.sa")
+    omar = login(client, "omar@student.kfu.edu.sa")
+    team_id = client.get("/api/student/team", headers=omar).json()[0]["team"]["id"]
+    code = next(
+        t["invite_code"]
+        for p in client.get("/api/instructor/projects", headers=staff).json()
+        for t in client.get(f"/api/projects/{p['id']}", headers=staff).json()["teams"]
+        if t["id"] == team_id
+    )
+
+    def join(email):
+        h = _new_student(client, email)
+        assert client.post("/api/student/team/join", headers=h, json={"code": code}).status_code == 200
+        return h
+
+    return join
+
+
+def test_peer_review_does_not_require_the_self_assessment_by_default(client, admin):
+    """A teammate who has not submitted a self-assessment can still be reviewed; admins may switch the rule on."""
+    join = _team_beta_joiner(client)
+
+    target = join("no.self.target@example.com")  # never submits a self-assessment
+    reviewer = join("no.self.reviewer@example.com")
+    strict_reviewer = join("no.self.strict@example.com")
+    target_id = client.get("/api/auth/me", headers=target).json()["id"]
+    ratings = _ratings(client, reviewer, 4)
+
+    def status_for(h):
+        targets = client.get("/api/student/evaluation-targets", headers=h).json()
+        return next(t for t in targets if t["id"] == target_id)["status"]
+
+    def evaluate(h):
+        return client.post("/api/student/peer-evaluations", headers=h, json={"target_id": target_id, "ratings": ratings})
+
+    assert status_for(reviewer) == "available"
+    assert evaluate(reviewer).status_code == 201
+
+    def set_rule(value):
+        r = client.put("/api/admin/settings", headers=admin, json={"values": {"require_self_before_peer": value}})
+        assert r.status_code == 200
+
+    set_rule("true")
+    try:
+        assert status_for(strict_reviewer) == "waiting_self"
+        assert evaluate(strict_reviewer).status_code == 409  # the optional rule still works when enabled
+    finally:
+        set_rule("false")
+    assert status_for(strict_reviewer) == "available"
+    assert evaluate(strict_reviewer).status_code == 201
+
+
+def test_instructor_can_evaluate_a_student_who_has_not_self_assessed(client, instructor):
+    """Peers and the instructor can review a student before the self-assessment; the report follows it."""
+    join = _team_beta_joiner(client)
+    target = join("inst.noself.target@example.com")
+    target_id = client.get("/api/auth/me", headers=target).json()["id"]
+    for i in range(3):
+        reviewer = join(f"inst.noself.reviewer{i}@example.com")
+        r = client.post("/api/student/peer-evaluations", headers=reviewer, json={"target_id": target_id, "ratings": _ratings(client, reviewer, 4)})
+        assert r.status_code == 201
+
+    m = _active(_project(client, target))
+
+    def locate():
+        for p in client.get("/api/instructor/projects", headers=instructor).json():
+            ov = client.get("/api/instructor/overview", headers=instructor, params={"project_id": p["id"]}).json()
+            found = next((r for r in ov["rows"] if r["student_id"] == target_id), None)
+            if found:
+                return p["id"], found
+        raise AssertionError("student not found in any project overview")
+
+    pid, before = locate()
+    assert before["self_done"] is False and before["ready_for_instructor"] is True and before["status"] == "Awaiting instructor"
+
+    body = {"milestone_id": m["id"], "target_id": target_id, "ratings": _ratings(client, instructor, 4), "notes": "Solid work."}
+    r = client.post("/api/instructor/evaluations", headers=instructor, json=body)
+    assert r.status_code == 200 and r.json()["saved"] is True
+
+    _, after = locate()
+    assert after["instructor_done"] is True and after["self_done"] is False
+    assert after["ready_for_instructor"] is False and after["status"] == "Incomplete"  # still waiting for the self-assessment
+    detail = client.get(f"/api/instructor/students/{target_id}", headers=instructor, params={"project_id": pid, "milestone_id": m["id"]}).json()
+    assert detail["report"] is None  # no gap can be computed without a self-assessment
+
+    r = client.post("/api/student/self-assessment", headers=target, json={"milestone_id": m["id"], "ratings": _ratings(client, target, 3)})
+    assert r.status_code == 201
+    detail = client.get(f"/api/instructor/students/{target_id}", headers=instructor, params={"project_id": pid, "milestone_id": m["id"]}).json()
+    assert detail["report"] is not None  # the report is generated once the student self-assesses
