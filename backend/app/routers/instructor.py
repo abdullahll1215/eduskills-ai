@@ -1,6 +1,4 @@
 """Instructor portal: evaluation (UC-03), analytics console & moderation (UC-07), cohort reports."""
-import csv
-import io
 from statistics import mean
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -35,6 +33,7 @@ from ..services.common import (
     students_of_project,
     validate_ratings,
 )
+from ..services.csv_export import MEDIA_TYPE as CSV_MEDIA_TYPE
 from ..services.csv_export import excel_csv
 from ..services.settings_store import scoring
 from .student import _report_out, run_job, trigger_report
@@ -454,12 +453,11 @@ def export_csv(project_id: str, milestone_id: str | None = None, user: User = De
     """Print/Export evaluation reports."""
     project = _project(db, user, project_id)
     m = _milestone(db, project, milestone_id)
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(EXPORT_HEADERS)
-    for r in _cohort_rows(db, project, m):
-        w.writerow([r["full_name"], r["student_number"], r["team"], _yes_no(r["self_done"]), r["peer_count"], _yes_no(r["instructor_done"]),
-                    r["self_avg"], r["peer_avg"], r["instructor_avg"], r["external"], r["gap"], EXPORT_STATUS.get(r["status"], r["status"])])
+    rows = [EXPORT_HEADERS] + [
+        [r["full_name"], r["student_number"], r["team"], _yes_no(r["self_done"]), r["peer_count"], _yes_no(r["instructor_done"]),
+         r["self_avg"], r["peer_avg"], r["instructor_avg"], r["external"], r["gap"], EXPORT_STATUS.get(r["status"], r["status"])]
+        for r in _cohort_rows(db, project, m)
+    ]
     audit.log(db, user, "cohort.exported", "project", project.id, f"M{m.number}")
     db.commit()
-    return Response(excel_csv(buf.getvalue()), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="cohort-M{m.number}.csv"'})
+    return Response(excel_csv(rows), media_type=CSV_MEDIA_TYPE, headers={"Content-Disposition": f'attachment; filename="cohort-M{m.number}.csv"'})

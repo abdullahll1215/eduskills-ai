@@ -514,19 +514,19 @@ def test_instructor_can_evaluate_a_student_who_has_not_self_assessed(client, ins
 
 
 def test_csv_exports_open_correctly_in_excel(client, instructor, khalid):
-    """UTF-8 BOM so Arabic is not garbled, and a sep= line so each value gets its own column in every regional setting."""
+    """UTF-16 with a byte order mark and tab separators: Excel keeps Arabic intact and splits the columns."""
     import csv
     import io
 
     pid = client.get("/api/instructor/projects", headers=instructor).json()[0]["id"]
     r = client.get("/api/instructor/export.csv", headers=instructor, params={"project_id": pid})
-    assert r.status_code == 200 and r.content[:3] == b"\xef\xbb\xbf"
-    text = r.content.decode("utf-8-sig")
-    assert text.startswith("sep=,\r\n")
-    rows = list(csv.reader(io.StringIO(text.split("\r\n", 1)[1])))
+    assert r.status_code == 200 and r.content[:2] == b"\xff\xfe"
+    text = r.content.decode("utf-16")
+    assert "sep=" not in text  # a sep= line makes Excel ignore the byte order mark
+    rows = list(csv.reader(io.StringIO(text), delimiter="\t"))
     assert rows[0][:3] == ["الطالب", "الرقم الجامعي", "الفريق"] and len(set(len(x) for x in rows)) == 1  # one column per header
     assert {row[3] for row in rows[1:]} <= {"نعم", "لا"}
     assert {row[-1] for row in rows[1:]} <= {"متوافق", "فجوة متوسطة", "فجوة حرجة", "بانتظار المعلم", "قيد المعالجة", "غير مكتمل"}
 
     passport = client.get("/api/student/passport.csv", headers=khalid)
-    assert passport.content[:3] == b"\xef\xbb\xbf" and passport.content.decode("utf-8-sig").startswith("sep=,\r\n")
+    assert passport.content[:2] == b"\xff\xfe" and "\t" in passport.content.decode("utf-16")
