@@ -30,7 +30,7 @@ from ..models import (
 )
 from ..schemas import ArtifactIn, ChatIn, CommentCheckIn, CreateTeamIn, JoinTeamIn, MembersIn, PeerEvaluationIn, RatingsMixin, SelfAssessmentIn, WorkProjectIn
 from ..security import decrypt, encrypt, reviewer_hash
-from ..services import ai_engine, analytics, artifacts, audit, nlp, passport
+from ..services import ai_engine, analytics, artifacts, audit, csv_export, nlp, passport
 from ..services.course_catalog import course_title
 from ..services.common import competency_out, course_number_of, default_work_project, enrollment_of, find_team_by_code, team_code, get_or_404, milestone_out, teammates, validate_ratings
 from ..services.settings_store import get_raw, scoring
@@ -740,7 +740,7 @@ def passport_csv(project_id: str | None = None, user: User = Depends(student_onl
 def _passport_csv(db: Session, user: User, project_id: str | None):
     return Response(
         passport.to_csv(db, user, project_id),
-        media_type="text/csv",
+        media_type=csv_export.MEDIA_TYPE,
         headers={"Content-Disposition": 'attachment; filename="skills-passport.csv"'},
     )
 

@@ -1,5 +1,4 @@
 """Skills Passport export (UC-06): PDF with a CSV fallback (UC-06 E6a)."""
-import csv
 import io
 from xml.sax.saxutils import escape
 
@@ -20,17 +19,15 @@ def student_reports(db: Session, student_id: str, project_id: str | None = None)
     return [r for r in db.scalars(q.order_by(Milestone.number)) if is_current(db, r)]
 
 
-def to_csv(db: Session, student: User, project_id: str | None = None) -> str:
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(["student", "milestone", "skill", "self", "peer_avg", "instructor", "external_weighted", "delta", "level"])
+def to_csv(db: Session, student: User, project_id: str | None = None) -> bytes:
+    rows: list[list] = [["student", "milestone", "skill", "self", "peer_avg", "instructor", "external_weighted", "delta", "level"]]
     for rep in student_reports(db, student.id, project_id):
         for m in rep.metrics:
-            w.writerow([
+            rows.append([
                 student.full_name, f"M{rep.milestone.number} {rep.milestone.name}", m.competency.skill_name,
                 m.self_score, m.peer_avg, m.instructor_score, m.external_avg, m.gap_score, m.level,
             ])
-    return excel_csv(buf.getvalue())
+    return excel_csv(rows)
 
 
 def to_pdf(db: Session, student: User, project_id: str | None = None) -> bytes:
